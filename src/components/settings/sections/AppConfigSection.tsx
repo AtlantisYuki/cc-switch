@@ -18,6 +18,7 @@ import { qoderEdition } from "@/config/qoder";
 import { workbuddyEdition } from "@/config/workbuddy";
 import { CodexAuthSettings } from "@/components/settings/CodexAuthSettings";
 import { CopilotVscodeSettings } from "@/components/settings/CopilotVscodeSettings";
+import { CustomAgentSourcesSection } from "@/components/settings/sections/CustomAgentSourcesSection";
 import { APP_DISPLAY_NAME, AppGlyph } from "@/components/shell/AppGlyph";
 import {
   SettingsBlock,
@@ -141,6 +142,11 @@ export function AppConfigSection({
 
   return (
     <>
+      <CustomAgentSourcesSection
+        settings={settings}
+        isSaving={isSaving}
+        onAutoSave={onAutoSave}
+      />
       {appList.map((app) => (
         <SettingsBlock
           key={app}

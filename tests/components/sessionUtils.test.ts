@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   buildCdResumeCommand,
   canDeleteSession,
+  getCustomAgentAppNames,
   getSessionLastText,
   getSessionTimeBucket,
   groupSessionsByProject,
@@ -324,5 +325,50 @@ describe("session utils", () => {
     // 往年：带上年份
     expect(formatMessageTime(older)).toContain(String(thisYear - 1));
     expect(formatMessageTime(older)).toMatch(/30/);
+  });
+
+  it("deduplicates enabled custom agent app names and marks custom sessions read-only", () => {
+    expect(
+      getCustomAgentAppNames([
+        {
+          id: "1",
+          appName: "my-agent",
+          parserType: "agy",
+          logDir: "/logs/agy",
+          enabled: true,
+        },
+        {
+          id: "2",
+          appName: "my-agent",
+          parserType: "claude",
+          logDir: "/logs/claude",
+          enabled: true,
+        },
+        {
+          id: "3",
+          appName: "disabled-agent",
+          parserType: "codex",
+          logDir: "/logs/codex",
+          enabled: false,
+        },
+        {
+          id: "4",
+          appName: "claude",
+          parserType: "claude",
+          logDir: "/logs/collision",
+          enabled: true,
+        },
+      ]),
+    ).toEqual(["my-agent"]);
+
+    const customSession: SessionMeta = {
+      providerId: "my-agent",
+      sessionId: "custom-1",
+      sourcePath: "/logs/agy/custom-1/logs/transcript_full.jsonl",
+    };
+    expect(canDeleteSession(customSession)).toBe(false);
+    expect(nativeDeleteHintKey(customSession)).toBe(
+      "sessionManager.customAgentDeleteHint",
+    );
   });
 });

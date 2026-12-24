@@ -1156,4 +1156,47 @@ describe("UsageDashboard", () => {
     // 空库里没有可看的概览，不画全是 0 的卡
     expect(screen.queryByTestId("usage-hero")).not.toBeInTheDocument();
   });
+
+  it("merges same-named custom agent sources into one app filter chip and scopes queries", async () => {
+    setSettings({
+      customAgentSources: [
+        {
+          id: "src-agy",
+          appName: "my-agent",
+          parserType: "agy",
+          logDir: "/logs/agy",
+          enabled: true,
+        },
+        {
+          id: "src-claude",
+          appName: "my-agent",
+          parserType: "claude",
+          logDir: "/logs/claude",
+          enabled: true,
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderDashboard();
+
+    const customButtons = await screen.findAllByRole("button", {
+      name: "my-agent",
+    });
+    expect(customButtons).toHaveLength(1);
+
+    await user.click(customButtons[0]);
+    await waitFor(() => {
+      expect(customButtons[0]).toHaveAttribute("aria-pressed", "true");
+      expect(useProviderStatsMock).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ appType: "my-agent" }),
+        expect.anything(),
+      );
+      expect(useModelStatsMock).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ appType: "my-agent" }),
+        expect.anything(),
+      );
+    });
+  });
 });

@@ -6,14 +6,14 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { AppGlyph, APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
+import { AppGlyph, getAppDisplayName } from "@/components/shell/AppGlyph";
+import { useSettingsQuery } from "@/lib/query";
 import type { SessionMeta } from "@/types";
 import {
   formatSessionTitle,
   isSessionAppId,
   SESSION_APP_IDS,
   SESSION_SOURCE_PATHS,
-  type SessionAppId,
 } from "./utils";
 
 const dialogClass =
@@ -49,7 +49,7 @@ export function SessionDeleteDialog({
   ];
 
   const consequence = (app: string) => {
-    const name = isSessionAppId(app) ? APP_DISPLAY_NAME[app] : app;
+    const name = getAppDisplayName(app);
     switch (app) {
       case "claude":
         return t("sessionManager.consequenceClaude", {
@@ -127,19 +127,15 @@ export function SessionDeleteDialog({
           </div>
           <ul className="m-0 flex min-h-0 flex-auto list-none flex-col gap-2.5 overflow-y-auto overscroll-contain rounded-panel bg-subtle px-3.5 py-3">
             {apps.map((app) => {
-              const name = isSessionAppId(app)
-                ? APP_DISPLAY_NAME[app as SessionAppId]
-                : app;
+              const name = getAppDisplayName(app);
               return (
                 <li key={app} className="flex items-start gap-2.5 text-caption">
                   <span className="flex h-[18px] w-4 shrink-0 items-center">
-                    {isSessionAppId(app) && (
-                      <AppGlyph
-                        app={app}
-                        size={14}
-                        badgeClassName="bg-subtle"
-                      />
-                    )}
+                    <AppGlyph
+                      app={app}
+                      size={14}
+                      badgeClassName="bg-subtle"
+                    />
                   </span>
                   <span>
                     <span className="font-semibold text-fg-1">
@@ -200,6 +196,10 @@ export function SessionSourcesDialog({
   onClose,
 }: SessionSourcesDialogProps) {
   const { t } = useTranslation();
+  const { data: settings } = useSettingsQuery();
+  const customSources = (settings?.customAgentSources ?? []).filter(
+    (s) => s.enabled && s.appName.trim() && s.logDir.trim(),
+  );
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       {open && (
@@ -228,7 +228,7 @@ export function SessionSourcesDialog({
                   <AppGlyph app={app} size={14} badgeClassName="bg-surface" />
                 </span>
                 <span className="w-[120px] shrink-0 whitespace-nowrap font-medium text-fg-1">
-                  {APP_DISPLAY_NAME[app]}
+                  {getAppDisplayName(app)}
                 </span>
                 <span className="flex min-w-0 flex-1 flex-wrap gap-x-3">
                   {SESSION_SOURCE_PATHS[app].map((path) => (
@@ -239,6 +239,34 @@ export function SessionSourcesDialog({
                       {path}
                     </code>
                   ))}
+                </span>
+              </li>
+            ))}
+            {customSources.map((source) => (
+              <li
+                key={source.id}
+                className="flex items-start gap-2.5 text-body"
+              >
+                <span className="flex h-5 w-4 shrink-0 items-center">
+                  <AppGlyph
+                    app={source.appName.trim()}
+                    size={14}
+                    badgeClassName="bg-surface"
+                  />
+                </span>
+                <span className="w-[120px] shrink-0 whitespace-nowrap font-medium text-fg-1">
+                  {source.appName.trim()}
+                  <span className="ml-1 text-caption font-normal uppercase text-fg-3">
+                    {source.parserType}
+                  </span>
+                </span>
+                <span className="flex min-w-0 flex-1 flex-wrap gap-x-3">
+                  <code className="font-mono text-caption leading-5 text-fg-2 [overflow-wrap:anywhere]">
+                    {source.logDir.trim()}
+                    {source.filePattern?.trim()
+                      ? ` (${source.filePattern.trim()})`
+                      : ""}
+                  </code>
                 </span>
               </li>
             ))}

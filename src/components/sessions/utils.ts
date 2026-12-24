@@ -1,3 +1,4 @@
+import type { CustomAgentSource } from "@/types";
 import type { ReactNode } from "react";
 import { createElement } from "react";
 import type { AppId } from "@/lib/api";
@@ -32,6 +33,26 @@ export type SessionAppId = (typeof SESSION_APP_IDS)[number];
 
 export const isSessionAppId = (value: string): value is SessionAppId =>
   (SESSION_APP_IDS as readonly string[]).includes(value);
+
+export const getCustomAgentAppNames = (
+  sources?: readonly CustomAgentSource[],
+): string[] => {
+  if (!sources?.length) return [];
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const source of sources) {
+    if (!source.enabled) continue;
+    const name = source.appName.trim();
+    if (!name || isSessionAppId(name) || name.toLowerCase() === "all" || name.toLowerCase() === "claude-desktop") {
+      continue;
+    }
+    if (!seen.has(name)) {
+      seen.add(name);
+      names.push(name);
+    }
+  }
+  return names;
+};
 
 /** 「会话记录在哪里」对话框：各来源的默认位置（改过配置目录的按改过的读）。 */
 export const SESSION_SOURCE_PATHS: Record<SessionAppId, string[]> = {
@@ -99,6 +120,9 @@ export const nativeDeleteHintKey = (
     return session.sourcePath?.startsWith("openclaw-sqlite:")
       ? "sessionManager.openclawDeleteHint"
       : undefined;
+  }
+  if (!isSessionAppId(session.providerId)) {
+    return "sessionManager.customAgentDeleteHint";
   }
   return NATIVE_DELETE_HINT_KEYS[session.providerId];
 };

@@ -21,7 +21,9 @@ import {
 } from "@/components/ui/select";
 import type { UsageDisplaySettings } from "@/types";
 import { useGlobalProxyConfig } from "@/lib/query/proxy";
-import { APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
+import { getAppDisplayName } from "@/components/shell/AppGlyph";
+import { useSettingsQuery } from "@/lib/query";
+import { getCustomAgentAppNames } from "@/components/sessions/utils";
 import { KNOWN_APP_TYPES } from "@/types/usage";
 import { cn } from "@/lib/utils";
 import { getResolvedLang, joinNames } from "./format";
@@ -157,8 +159,13 @@ export function UsageSettingsSheet({
   onOpenPricing,
 }: UsageSettingsSheetProps) {
   const { t, i18n } = useTranslation();
+  const { data: settings } = useSettingsQuery();
+  const allCoveredApps = [
+    ...KNOWN_APP_TYPES,
+    ...getCustomAgentAppNames(settings?.customAgentSources),
+  ];
   const coveredApps = joinNames(
-    KNOWN_APP_TYPES.map((app) => APP_DISPLAY_NAME[app]),
+    allCoveredApps.map((app) => getAppDisplayName(app)),
     getResolvedLang(i18n),
   );
   const cadence = sessionAutoSyncEnabled
@@ -201,7 +208,7 @@ export function UsageSettingsSheet({
                 <ul className="m-0 flex list-none flex-col gap-1 p-0 text-caption text-fg-2">
                   <li>
                     {t("usage.sources.coverage", {
-                      total: KNOWN_APP_TYPES.length,
+                      total: allCoveredApps.length,
                       apps: coveredApps,
                     })}
                   </li>

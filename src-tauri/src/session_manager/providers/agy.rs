@@ -458,7 +458,7 @@ fn fallback_session_title(project_dir: Option<&str>, session_id: &str) -> String
         .to_string()
 }
 
-fn first_prompt(rows: &[Value]) -> Option<&str> {
+pub(super) fn first_prompt(rows: &[Value]) -> Option<&str> {
     rows.iter()
         .filter(|v| v["type"] == "USER_INPUT")
         .filter_map(|v| v["content"].as_str())

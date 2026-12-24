@@ -14,7 +14,12 @@ import {
   Settings2,
 } from "lucide-react";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
-import { AppGlyph, APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
+import {
+  AppGlyph,
+  getAppDisplayName,
+  isKnownAppId,
+} from "@/components/shell/AppGlyph";
+import { getCustomAgentAppNames } from "@/components/sessions/utils";
 import { HelpTip } from "@/components/ui/help-tip";
 import { PageTabs } from "@/components/ui/page-tabs";
 import { Button } from "@/components/ui/button";
@@ -37,6 +42,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FullScreenPanel } from "@/components/common/FullScreenPanel";
 import {
   KNOWN_APP_TYPES,
+  type AppType,
   type AppTypeFilter,
   type UsageRangePreset,
   type UsageRangeSelection,
@@ -570,12 +576,26 @@ export function UsageDashboard({
   // 当前选中的即使被隐藏也留着，免得筛选状态无处可见
   const { data: settings } = useSettingsQuery();
   const { orderedApps } = useAppDisplayOrder(settings, i18n?.language);
-  const filterApps = useMemo(() => {
+  const customFilterApps = useMemo(() => {
+    const names = getCustomAgentAppNames(settings?.customAgentSources);
+    if (
+      appType !== "all" &&
+      !isKnownAppId(appType) &&
+      !names.includes(appType)
+    ) {
+      names.push(appType);
+    }
+    return names;
+  }, [settings?.customAgentSources, appType]);
+
+  const filterApps = useMemo<AppType[]>(() => {
     const visible = { ...DEFAULT_VISIBLE_APPS, ...settings?.visibleApps };
     const rank = new Map(orderedApps.map((app, index) => [app, index]));
     const position = (apps: readonly AppId[]) =>
       Math.min(...apps.map((app) => rank.get(app) ?? Infinity));
-    return KNOWN_APP_TYPES.flatMap((app) => {
+    const builtin: AppType[] = KNOWN_APP_TYPES.flatMap<
+      { app: AppType; position: number }
+    >((app) => {
       const sourceApps: readonly AppId[] =
         app === "claude" ? ["claude", "claude-desktop"] : [app];
       const shownApps = sourceApps.filter((id) => visible[id]);
@@ -589,7 +609,8 @@ export function UsageDashboard({
     })
       .sort((a, b) => a.position - b.position)
       .map(({ app }) => app);
-  }, [settings?.visibleApps, orderedApps, appType]);
+    return [...builtin, ...customFilterApps];
+  }, [settings?.visibleApps, orderedApps, appType, customFilterApps]);
   const appFilterIndicator = useSlidingIndicator<HTMLDivElement>(
     '[aria-pressed="true"]',
     `${appType}:${filterApps.join(",")}`,
@@ -635,27 +656,34 @@ export function UsageDashboard({
         >
           {t("usage.appFilter.all")}
         </button>
-        {/* 应用只露图标，名字放悬停提示和 aria-label */}
-        {filterApps.map((app) => (
-          <HoverTip key={app} content={APP_DISPLAY_NAME[app]}>
-            <button
-              type="button"
-              aria-pressed={appType === app}
-              aria-label={APP_DISPLAY_NAME[app]}
-              className={cn(
-                chipClass(appType === app),
-                "w-[30px] justify-center px-0",
-              )}
-              onClick={() => changeAppType(app)}
-            >
-              <AppGlyph
-                app={app}
-                size={16}
-                badgeClassName={appType === app ? "bg-subtle" : "bg-surface"}
-              />
-            </button>
-          </HoverTip>
-        ))}
+        {/* 内置应用只露图标，自定义应用显示图标 + 短标签便于一眼区分 */}
+        {filterApps.map((app) => {
+          const displayName = getAppDisplayName(app);
+          const custom = !isKnownAppId(app);
+          return (
+            <HoverTip key={app} content={displayName}>
+              <button
+                type="button"
+                aria-pressed={appType === app}
+                aria-label={displayName}
+                className={cn(
+                  chipClass(appType === app),
+                  custom ? "px-2" : "w-[30px] justify-center px-0",
+                )}
+                onClick={() => changeAppType(app)}
+              >
+                <AppGlyph
+                  app={app}
+                  size={16}
+                  badgeClassName={appType === app ? "bg-subtle" : "bg-surface"}
+                />
+                {custom && (
+                  <span className="max-w-[96px] truncate">{displayName}</span>
+                )}
+              </button>
+            </HoverTip>
+          );
+        })}
       </div>
       {/* 供应商 / 模型是上下级：级联菜单，悬停供应商展开它名下的模型；
           点供应商本身＝只按供应商筛（全部模型） */}

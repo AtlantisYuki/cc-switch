@@ -24,7 +24,7 @@ import { useMoneyFormat } from "@/hooks/useMoneyFormat";
 import { cn } from "@/lib/utils";
 import type { SessionMessage, SessionMeta, TurnIndex } from "@/types";
 import { extractErrorMessage } from "@/utils/errorUtils";
-import { getBaseName } from "../utils";
+import { isSessionAppId, getBaseName } from "../utils";
 import { getAgentReaderStyle } from "./agentStyles";
 import { ReaderContext, type ReaderContextValue } from "./context";
 import { transcriptToMarkdown, turnToMarkdown } from "./exportMarkdown";
@@ -546,9 +546,13 @@ export function SessionReader({
           ? t("sessionManager.noResumeAgyDesktop", {
               defaultValue: "请在 Antigravity 桌面应用中继续此会话",
             })
-          : t("sessionManager.noResumeCommand", {
-              defaultValue: "此会话无法恢复",
-            })
+          : !isSessionAppId(session.providerId)
+            ? t("sessionManager.customAgentResumeHint", {
+                defaultValue: "自定义日志源会话为只读模式，请在原工具中恢复",
+              })
+            : t("sessionManager.noResumeCommand", {
+                defaultValue: "此会话无法恢复",
+              })
     : null;
 
   const loadingFirst =

@@ -1356,6 +1356,53 @@
         "invalidResponse": "服務回傳無效資料",
         "unavailable": "服務無法提供資料"
       }
+    },
+    "customAgents": {
+      "title": "自訂 Agent",
+      "description": "掛載外部唯讀工作階段與用量日誌目錄。同名應用標籤會在工作階段與用量頁自動合併；用量供應商預設按「應用名-解析類型」拆分，模型統計按實際模型分別計量。",
+      "add": "新增自訂 Agent",
+      "addTitle": "新增自訂 Agent",
+      "editTitle": "編輯自訂 Agent",
+      "dialogDescription": "唯讀掃描本機日誌目錄，不修改任何來源檔案。同名應用標籤會自動合併，供應商預設按「應用名-類型」分開統計。",
+      "emptyTitle": "尚未設定自訂 Agent",
+      "emptyDescription": "可新增任意外部 AGY / Claude / Codex 日誌目錄並自訂路徑匹配規則，唯讀進入工作階段檢視與用量統計。",
+      "patternSummary": "匹配規則：{{pattern}}",
+      "indexSummary": "索引：{{file}}",
+      "toggleAria": "啟用 {{name}}",
+      "testScan": "測試掃描",
+      "previewMatched": "匹配到 {{count}} 個日誌檔案",
+      "indexDetected": "已偵測到索引檔案",
+      "fields": {
+        "appName": "應用標籤名",
+        "parserType": "解析類型",
+        "providerName": "供應商名稱（選填）",
+        "logDir": "日誌根目錄",
+        "filePattern": "檔案匹配模式（選填）",
+        "indexFile": "中繼資料索引檔（選填）"
+      },
+      "placeholders": {
+        "appName": "例如：my-agent（同名設定會合併至同一標籤）",
+        "logDir": "輸入或選擇本機日誌目錄路徑",
+        "filePattern": "留空自動相容；支援 *、**、{sessionId}，多條以逗號分隔"
+      },
+      "hints": {
+        "providerName": "留空時自動使用「{{fallback}}」，於用量統計供應商列表與請求明細中單獨顯示。",
+        "indexFile": "根目錄下若存在該 JSON 檔案，會自動補充標題與專案目錄；不存在則忽略。"
+      },
+      "presets": {
+        "auto": "自動相容",
+        "agyDirect": "無 .system_generated",
+        "agyStandard": "原生 brain 結構",
+        "claudeFlat": "扁平目錄 (*.jsonl)",
+        "claudeStandard": "原生 projects 結構",
+        "codexDateDirs": "年月日目錄 (無 sessions/)",
+        "codexStandard": "原生 sessions 結構"
+      },
+      "errors": {
+        "appNameRequired": "請填寫應用標籤名",
+        "builtinCollision": "應用標籤名不可與內建應用重複",
+        "logDirRequired": "請填寫或選擇日誌根目錄"
+      }
     }
   },
   "apps": {
@@ -1928,7 +1975,9 @@
       "expandContent": "展開完整內容",
       "collapseContent": "收合"
     },
-    "copilotDeleteHint": "請在 GitHub Copilot CLI 中刪除此工作階段，以保持工作階段儲存一致"
+    "copilotDeleteHint": "請在 GitHub Copilot CLI 中刪除此工作階段，以保持工作階段儲存一致",
+    "customAgentDeleteHint": "自訂日誌來源工作階段為唯讀模式，無法在 CC Switch 中刪除",
+    "customAgentResumeHint": "自訂日誌來源工作階段為唯讀模式，請在原工具中恢復"
   },
   "console": {
     "openLinkFailed": "開啟連結失敗：",

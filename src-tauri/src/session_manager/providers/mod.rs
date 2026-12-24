@@ -4,6 +4,7 @@ pub mod claude;
 pub mod codex;
 mod codex_items;
 pub mod copilot;
+pub mod custom_agent;
 pub mod gemini;
 pub mod grokbuild;
 pub mod hermes;

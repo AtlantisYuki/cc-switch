@@ -49,7 +49,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { HoverTip } from "@/components/ui/hover-tip";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
-import { AppGlyph, APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
+import { AppGlyph, getAppDisplayName } from "@/components/shell/AppGlyph";
 import { extractErrorMessage } from "@/utils/errorUtils";
 import { copyText as copyToClipboard } from "@/lib/clipboard";
 import { isMac } from "@/lib/platform";
@@ -73,6 +73,7 @@ import { SessionDeleteDialog, SessionSourcesDialog } from "./SessionDialogs";
 import {
   canDeleteSession,
   formatRelativeTime,
+  getCustomAgentAppNames,
   getSessionKey,
   groupSessionsByProject,
   groupSessionsByTime,
@@ -82,7 +83,6 @@ import {
   SESSION_SOURCE_PATHS,
   shortenHomePath,
   sortSessionsByTime,
-  type SessionAppId,
   type SessionTimeBucket,
 } from "./utils";
 
@@ -93,7 +93,7 @@ const GROUP_MODE_STORAGE_KEY = "cc-switch.sessionManager.groupMode";
 // 换了新键：旧的 collapsedProjects 记的是「收起了哪些」，语义相反，直接弃用。
 const EXPANDED_STORAGE_KEY = "cc-switch.sessionManager.expandedProjects";
 
-type AppFilter = SessionAppId | "all";
+type AppFilter = string;
 type ArchiveFilter = "all" | "archived" | "unarchived";
 type GroupMode = "time" | "project";
 type DeleteSource = "row" | "reader" | "bar";
@@ -252,15 +252,45 @@ export function SessionManagerPage({
 
   // 下拉里只列「应用」页设为显示的应用；Claude Code 的会话在 Claude Desktop 显示时也算，
   // DeepSeek Harness（Web 与 Desktop 共用会话目录，合并成一项）在 Desktop 显示时也算
-  const availableApps = useMemo(() => {
+  const customApps = useMemo(() => {
+    const names = getCustomAgentAppNames(settings?.customAgentSources);
+    const seen = new Set(names);
+    for (const session of sessions) {
+      if (!isSessionAppId(session.providerId) && !seen.has(session.providerId)) {
+        seen.add(session.providerId);
+        names.push(session.providerId);
+      }
+    }
+    if (appFilter !== "all" && !isSessionAppId(appFilter) && !seen.has(appFilter)) {
+      names.push(appFilter);
+    }
+    return names;
+  }, [settings?.customAgentSources, sessions, appFilter]);
+
+  const customAppDirs = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const source of settings?.customAgentSources ?? []) {
+      if (!source.enabled) continue;
+      const name = source.appName.trim();
+      const dir = source.logDir.trim();
+      if (!name || !dir) continue;
+      const list = map.get(name) ?? [];
+      if (!list.includes(dir)) list.push(dir);
+      map.set(name, list);
+    }
+    return map;
+  }, [settings?.customAgentSources]);
+
+  const availableApps = useMemo<string[]>(() => {
     const visible = { ...DEFAULT_VISIBLE_APPS, ...settings?.visibleApps };
-    return SESSION_APP_IDS.filter(
+    const builtin: string[] = SESSION_APP_IDS.filter(
       (app) =>
         visible[app] ||
         (app === "claude" && visible["claude-desktop"]) ||
         app === appFilter,
     );
-  }, [settings?.visibleApps, appFilter]);
+    return [...builtin, ...customApps];
+  }, [settings?.visibleApps, appFilter, customApps]);
 
   const scopedSessions = useMemo(
     () =>
@@ -282,9 +312,16 @@ export function SessionManagerPage({
     () =>
       [...availableApps].sort((a, b) => {
         const diff = (counts.get(b) ?? 0) - (counts.get(a) ?? 0);
-        return diff || SESSION_APP_IDS.indexOf(a) - SESSION_APP_IDS.indexOf(b);
+        if (diff !== 0) return diff;
+        const rankA = isSessionAppId(a)
+          ? SESSION_APP_IDS.indexOf(a)
+          : SESSION_APP_IDS.length + customApps.indexOf(a);
+        const rankB = isSessionAppId(b)
+          ? SESSION_APP_IDS.indexOf(b)
+          : SESSION_APP_IDS.length + customApps.indexOf(b);
+        return rankA - rankB;
       }),
-    [availableApps, counts],
+    [availableApps, counts, customApps],
   );
 
   const { search: searchSessions } = useSessionSearch({
@@ -760,8 +797,7 @@ export function SessionManagerPage({
     }
   };
 
-  const appName = (app: string) =>
-    isSessionAppId(app) ? APP_DISPLAY_NAME[app] : app;
+  const appName = (app: string) => getAppDisplayName(app);
   const showAppIcon = appFilter === "all";
   const archiveLabels = {
     all: t("sessionManager.allArchiveStates", { defaultValue: "全部状态" }),
@@ -1148,7 +1184,9 @@ export function SessionManagerPage({
             ? undefined
             : t("sessionManager.emptyAppHint", {
                 defaultValue: "CC Switch 读取 {{path}} 下的会话数据",
-                path: SESSION_SOURCE_PATHS[appFilter][0],
+                path: isSessionAppId(appFilter)
+                  ? SESSION_SOURCE_PATHS[appFilter][0]
+                  : (customAppDirs.get(appFilter)?.join(", ") ?? appFilter),
               })
         }
         action={t("common.refresh", { defaultValue: "刷新" })}
@@ -1390,7 +1428,7 @@ export function SessionManagerPage({
                           className={empty ? "opacity-60" : undefined}
                         />
                       }
-                      label={APP_DISPLAY_NAME[app]}
+                      label={getAppDisplayName(app)}
                       count={
                         isLoading
                           ? countSpinner

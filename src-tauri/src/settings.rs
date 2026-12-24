@@ -525,6 +525,158 @@ pub(crate) const LANGUAGES: &[&str] = &["zh", "zh-TW", "en", "de", "ja", "ko", "
 ///
 /// 存储设备级别设置，保存在本地 `~/.cc-switch/settings.json`，不随数据库同步。
 /// 这确保了云同步场景下多设备可以独立运作。
+/// 内置会话/用量应用 ID（自定义 Agent 的应用标签名不能与内置 ID 冲突）。
+const BUILTIN_SESSION_PROVIDER_IDS: &[&str] = &[
+    "all",
+    "claude",
+    "claude-desktop",
+    "codex",
+    "gemini",
+    "grokbuild",
+    "opencode",
+    "openclaw",
+    "hermes",
+    "pi",
+    "omp",
+    "mcode",
+    "kimi",
+    "codebuddy",
+    "dsh",
+    "workbuddy",
+    "zcode",
+    "qoder",
+    "agy",
+    "copilot",
+];
+
+pub fn is_builtin_session_provider_id(id: &str) -> bool {
+    let trimmed = id.trim();
+    BUILTIN_SESSION_PROVIDER_IDS
+        .iter()
+        .any(|builtin| builtin.eq_ignore_ascii_case(trimmed))
+}
+
+/// 自定义 Agent 日志解析器类型（仅决定日志内容格式，不写死目录层级）。
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "lowercase")]
+pub enum CustomAgentParserType {
+    Agy,
+    Claude,
+    Codex,
+}
+
+impl CustomAgentParserType {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Agy => "agy",
+            Self::Claude => "claude",
+            Self::Codex => "codex",
+        }
+    }
+
+    /// 未填写 `file_pattern` 时的默认兼容匹配模式（逗号分隔，前者优先）。
+    pub fn default_file_pattern(self) -> &'static str {
+        match self {
+            Self::Agy => {
+                "{sessionId}/.system_generated/logs/transcript_full.jsonl, {sessionId}/logs/transcript_full.jsonl, {sessionId}/logs/transcript.jsonl"
+            }
+            Self::Claude => "**/*.jsonl",
+            Self::Codex => "**/*.jsonl, **/*.jsonl.zst",
+        }
+    }
+}
+
+/// 用户在「设置 → 应用配置」中新增的自定义只读会话与用量日志源。
+///
+/// 同一个 `app_name` 下的多条源在会话页与用量页自动聚合到同一个应用标签；
+/// 用量供应商名默认按 `{app_name}-{parser_type}` 区分（也可显式指定 `provider_name`）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomAgentSource {
+    pub id: String,
+    pub app_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_name: Option<String>,
+    pub parser_type: CustomAgentParserType,
+    pub log_dir: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_pattern: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index_file: Option<String>,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+}
+
+impl CustomAgentSource {
+    pub fn normalized_app_name(&self) -> Option<&str> {
+        let name = self.app_name.trim();
+        if name.is_empty() || is_builtin_session_provider_id(name) {
+            None
+        } else {
+            Some(name)
+        }
+    }
+
+    pub fn effective_provider_name(&self) -> String {
+        if let Some(custom) = self
+            .provider_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            return custom.to_string();
+        }
+        let app = self.app_name.trim();
+        format!("{app}-{}", self.parser_type.as_str())
+    }
+
+    pub fn effective_file_pattern(&self) -> &str {
+        self.file_pattern
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| self.parser_type.default_file_pattern())
+    }
+
+    pub fn resolved_log_dir(&self) -> Option<PathBuf> {
+        let raw = self.log_dir.trim();
+        if raw.is_empty() {
+            return None;
+        }
+        if raw == "~" {
+            return Some(crate::config::get_home_dir());
+        }
+        if let Some(rest) = raw.strip_prefix("~/").or_else(|| raw.strip_prefix("~\\")) {
+            let mut path = crate::config::get_home_dir();
+            for segment in rest.split(['/', '\\']).filter(|s| !s.is_empty()) {
+                path.push(segment);
+            }
+            return Some(path);
+        }
+        Some(PathBuf::from(raw))
+    }
+
+    pub fn resolved_index_file(&self) -> Option<PathBuf> {
+        let dir = self.resolved_log_dir()?;
+        let raw = self.index_file.as_deref()?.trim();
+        if raw.is_empty() {
+            return None;
+        }
+        let candidate = PathBuf::from(raw);
+        if candidate.is_absolute() {
+            Some(candidate)
+        } else {
+            Some(dir.join(candidate))
+        }
+    }
+
+    pub fn is_valid(&self) -> bool {
+        !self.id.trim().is_empty()
+            && self.normalized_app_name().is_some()
+            && self.resolved_log_dir().is_some()
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -838,6 +990,10 @@ pub struct AppSettings {
     // ===== 本机自动迁移状态 =====
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_migrations: Option<LocalMigrations>,
+
+    /// 用户在「设置 → 应用配置」中配置的自定义只读会话与用量日志源
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_agent_sources: Vec<CustomAgentSource>,
 }
 
 fn default_show_in_tray() -> bool {
@@ -952,6 +1108,7 @@ impl Default for AppSettings {
             backup_max_total_mb: None,
             preferred_terminal: None,
             local_migrations: None,
+            custom_agent_sources: Vec::new(),
         }
     }
 }
@@ -1272,6 +1429,11 @@ pub(crate) fn resolve_override_path(raw: &str) -> PathBuf {
     }
 
     PathBuf::from(raw)
+}
+
+/// 获取已配置的自定义 Agent 日志源列表。
+pub fn get_custom_agent_sources() -> Vec<CustomAgentSource> {
+    get_settings().custom_agent_sources
 }
 
 pub fn get_settings() -> AppSettings {

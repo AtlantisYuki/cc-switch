@@ -1153,13 +1153,44 @@ pub fn sync_codex_usage(db: &Database) -> Result<SessionSyncResult, AppError> {
     sync_codex_usage_with_cursors(db, &crate::services::session_usage::load_sync_cursors(db)?)
 }
 
+/// 同步目标元数据：原生 Codex 与自定义 Codex 日志源共用同一套解析与计费逻辑。
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CodexSyncTarget<'a> {
+    pub app_type: &'a str,
+    pub provider_id: &'a str,
+    pub data_source: &'a str,
+    pub request_id_prefix: &'a str,
+    pub cursor_prefix: Option<&'a str>,
+}
+
+impl CodexSyncTarget<'static> {
+    const NATIVE: Self = Self {
+        app_type: "codex",
+        provider_id: "_codex_session",
+        data_source: "codex_session",
+        request_id_prefix: CODEX_THREAD_REQUEST_ID_PREFIX,
+        cursor_prefix: None,
+    };
+}
+
 pub(crate) fn sync_codex_usage_with_cursors(
     db: &Database,
     cursors: &crate::services::session_usage::SyncCursors,
 ) -> Result<SessionSyncResult, AppError> {
     let codex_dir = get_codex_config_dir();
     let files = collect_codex_session_files(&codex_dir);
-    let rollout_index = build_rollout_index(&files);
+    let result = sync_codex_files_with_target(db, cursors, &files, CodexSyncTarget::NATIVE)?;
+    prune_codex_replay_caches(&files);
+    Ok(result)
+}
+
+pub(crate) fn sync_codex_files_with_target(
+    db: &Database,
+    cursors: &crate::services::session_usage::SyncCursors,
+    files: &[PathBuf],
+    target: CodexSyncTarget<'_>,
+) -> Result<SessionSyncResult, AppError> {
+    let rollout_index = build_rollout_index(files);
     let mut pass = CodexSyncPass::from_cursors(std::borrow::Cow::Borrowed(cursors));
 
     let mut result = SessionSyncResult {
@@ -1171,8 +1202,8 @@ pub(crate) fn sync_codex_usage_with_cursors(
         errors: vec![],
     };
 
-    for file_path in &files {
-        match sync_single_codex_file(db, file_path, &rollout_index, &mut pass) {
+    for file_path in files {
+        match sync_single_codex_file_with_target(db, file_path, &rollout_index, &mut pass, target) {
             Ok(file_result) => {
                 result.imported = result.imported.saturating_add(file_result.imported);
                 result.skipped = result.skipped.saturating_add(file_result.skipped);
@@ -1190,8 +1221,6 @@ pub(crate) fn sync_codex_usage_with_cursors(
             }
         }
     }
-
-    prune_codex_replay_caches(&files);
 
     if result.imported > 0 || result.deferred_files > 0 {
         log::info!(
@@ -2859,14 +2888,29 @@ fn verified_bounded_fork(parsed: &ParsedCodexFile, index: &RolloutIndex) -> bool
     .is_some()
 }
 
-/// 同步单个 Codex JSONL 文件。
+/// 同步单个 Codex JSONL 文件（原生入口，保留给现有单元测试）。
+#[cfg_attr(not(test), allow(dead_code))]
 fn sync_single_codex_file(
     db: &Database,
     file_path: &Path,
     rollout_index: &RolloutIndex,
     pass: &mut CodexSyncPass,
 ) -> Result<CodexFileSyncResult, AppError> {
-    let file_path_str = file_path.to_string_lossy().to_string();
+    sync_single_codex_file_with_target(db, file_path, rollout_index, pass, CodexSyncTarget::NATIVE)
+}
+
+fn sync_single_codex_file_with_target(
+    db: &Database,
+    file_path: &Path,
+    rollout_index: &RolloutIndex,
+    pass: &mut CodexSyncPass,
+    target: CodexSyncTarget<'_>,
+) -> Result<CodexFileSyncResult, AppError> {
+    let raw_file_path_str = file_path.to_string_lossy().to_string();
+    let file_path_str = match target.cursor_prefix {
+        Some(prefix) => format!("{prefix}{raw_file_path_str}"),
+        None => raw_file_path_str,
+    };
 
     // 获取文件元数据
     let metadata = fs::metadata(file_path)
@@ -2874,8 +2918,15 @@ fn sync_single_codex_file(
     let file_modified = metadata_modified_nanos(&metadata);
     let file_size = metadata.len();
 
-    // 检查同步状态
-    let (last_modified, last_offset) = get_codex_sync_state(db, file_path, pass)?;
+    // 检查同步状态：自定义源不继承原生 ~/.codex 游标，避免交叉污染
+    let (last_modified, last_offset) = if target.cursor_prefix.is_some() {
+        pass.cursors
+            .get(&file_path_str)
+            .map(|c| (c.last_modified, c.last_line_offset))
+            .unwrap_or((0, 0))
+    } else {
+        get_codex_sync_state(db, file_path, pass)?
+    };
 
     // 旧游标仍有效。只给现存的精确 request_id 补元数据，不能重放已汇总用量。
     let effort_synced = pass
@@ -2891,25 +2942,30 @@ fn sync_single_codex_file(
         let conn = lock_conn!(db.conn);
         let tx = conn.unchecked_transaction()?;
         let mut updated = 0;
-        if let Some(root) = parsed.root_thread_id.as_deref() {
+        let root_id_for_backfill = parsed.root_thread_id.as_deref().or_else(|| {
+            target
+                .cursor_prefix
+                .and_then(|_| parsed.meta_thread_id.as_deref())
+        });
+        if let Some(root) = root_id_for_backfill {
             for event in &parsed.token_events {
                 if let Some(index) = event.event_index {
-                    let request_id = format!("{CODEX_THREAD_REQUEST_ID_PREFIX}:{root}:{index}");
+                    let request_id = format!("{}:{root}:{index}", target.request_id_prefix);
                     updated += backfill_reasoning_effort_on_conn(
                         &tx,
                         &request_id,
-                        "codex_session",
+                        target.data_source,
                         event.reasoning_effort.as_deref(),
                     )?;
                 }
             }
             for event in &parsed.usage_record_events {
                 if let Some(suffix) = event.request_suffix.as_deref() {
-                    let request_id = format!("{CODEX_THREAD_REQUEST_ID_PREFIX}:{root}:{suffix}");
+                    let request_id = format!("{}:{root}:{suffix}", target.request_id_prefix);
                     updated += backfill_reasoning_effort_on_conn(
                         &tx,
                         &request_id,
-                        "codex_session",
+                        target.data_source,
                         event.reasoning_effort.as_deref(),
                     )?;
                 }
@@ -2931,7 +2987,8 @@ fn sync_single_codex_file(
         .cursors
         .get(&file_path_str)
         .and_then(|c| c.last_byte_offset);
-    let legacy = last_offset > 0
+    let legacy = target.cursor_prefix.is_none()
+        && last_offset > 0
         && pass
             .cursors
             .get(&file_path_str)
@@ -2990,7 +3047,15 @@ fn sync_single_codex_file(
         update_codex_sync_state(db, &file_path_str, file_modified, &parsed)?;
         return Ok(CodexFileSyncResult::default());
     }
-    let Some(root_thread_id) = parsed.root_thread_id.as_deref() else {
+    let fallback_stem = (target.cursor_prefix.is_some())
+        .then(|| file_path.file_stem().and_then(|s| s.to_str()))
+        .flatten();
+    let Some(root_thread_id) = parsed
+        .root_thread_id
+        .as_deref()
+        .or_else(|| target.cursor_prefix.and_then(|_| parsed.meta_thread_id.as_deref()))
+        .or(fallback_stem)
+    else {
         return Ok(mark_deferred(
             file_path,
             file_modified,
@@ -3181,7 +3246,7 @@ fn sync_single_codex_file(
         let mut batch_skipped = 0u32;
         let mut batch_suspected = 0u32;
         for (event, suffix) in batch {
-            let request_id = format!("{CODEX_THREAD_REQUEST_ID_PREFIX}:{root_thread_id}:{suffix}");
+            let request_id = format!("{}:{root_thread_id}:{suffix}", target.request_id_prefix);
             match insert_codex_session_entry_on_conn(
                 &tx,
                 &request_id,
@@ -3195,6 +3260,7 @@ fn sync_single_codex_file(
                 event.timing,
                 &mut batch_suspected,
                 &mut pass.pricing,
+                target,
             ) {
                 Ok(true) => batch_imported += 1,
                 Ok(false) => batch_skipped += 1,
@@ -3249,6 +3315,7 @@ fn insert_codex_session_entry(
         None,
         suspected_duplicates,
         &mut HashMap::new(),
+        CodexSyncTarget::NATIVE,
     )
 }
 
@@ -3272,6 +3339,7 @@ fn insert_codex_session_entry_on_conn(
     timing: Option<EstimatedTiming>,
     suspected_duplicates: &mut u32,
     pricing_cache: &mut HashMap<String, Option<ModelPricing>>,
+    target: CodexSyncTarget<'_>,
 ) -> Result<bool, AppError> {
     let created_at = timestamp
         .and_then(|ts| {
@@ -3287,8 +3355,8 @@ fn insert_codex_session_entry_on_conn(
         });
 
     let dedup_key = DedupKey {
-        app_type: "codex",
-        data_source: "codex_session",
+        app_type: target.app_type,
+        data_source: target.data_source,
         model,
         input_tokens: delta.input,
         output_tokens: delta.output,
@@ -3328,8 +3396,8 @@ fn insert_codex_session_entry_on_conn(
         )
         .and_then(|mut stmt| stmt.execute(rusqlite::params![
                 request_id,
-                "_codex_session",    // provider_id
-                "codex",             // app_type
+                target.provider_id,  // provider_id
+                target.app_type,     // app_type
                 model,
                 model,               // request_model = model
                 delta.input,
@@ -3346,11 +3414,11 @@ fn insert_codex_session_entry_on_conn(
                 200i64,              // status_code
                 Option::<String>::None, // error_message
                 session_id.map(|s| s.to_string()),
-                Some("codex_session"), // provider_type
+                Some(target.data_source), // provider_type
                 1i64,                // is_streaming
                 multiplier.to_string(), // cost_multiplier，缺价回填时沿用
                 created_at,
-                "codex_session",     // data_source
+                target.data_source,  // data_source
                 INPUT_TOKEN_SEMANTICS_TOTAL, // input_tokens 含缓存读写
                 reasoning_effort,
                 pricing_tier,

@@ -1,0 +1,81 @@
+name: Build Windows (Unsigned)
+
+on:
+  push:
+    branches:
+      - feat/custom-agent-sources
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    name: Build Windows x64 (MSI + Portable)
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.12.3
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Frontend typecheck & unit tests
+        run: |
+          pnpm typecheck
+          pnpm test:unit --run tests/types/usage.test.ts tests/components/sessionUtils.test.ts tests/components/usageProviderLabel.test.ts tests/components/SessionManagerPage.test.tsx tests/components/UsageDashboard.test.tsx tests/components/CustomAgentSourcesSection.test.tsx
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Prepare dist placeholder for Rust tests
+        shell: pwsh
+        run: New-Item -ItemType Directory -Force -Path dist | Out-Null
+
+      - name: Rust unit tests (custom agent session & usage)
+        working-directory: src-tauri
+        run: |
+          cargo test --lib custom_agent
+          cargo test --lib session_usage_custom
+
+      - name: Build Tauri App (Windows x64, unsigned)
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ""
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: pnpm tauri build --bundles msi --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - name: Prepare portable binary
+        shell: pwsh
+        run: |
+          $exe = "src-tauri/target/release/cc-switch.exe"
+          if (-not (Test-Path $exe)) {
+            throw "Expected binary not found at $exe"
+          }
+          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+          Copy-Item $exe "artifacts/cc-switch-portable.exe"
+          Get-ChildItem "src-tauri/target/release/bundle/msi/*.msi" -ErrorAction SilentlyContinue | ForEach-Object {
+            Copy-Item $_.FullName "artifacts/"
+          }
+          Get-ChildItem artifacts
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cc-switch-windows-x64-unsigned
+          path: artifacts/*
+          retention-days: 14

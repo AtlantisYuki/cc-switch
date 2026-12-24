@@ -228,7 +228,7 @@ export interface UsageRangeSelection {
  * this dashboard through session importers. `openclaw` / `hermes` appear only
  * as managed apps elsewhere.
  */
-export type AppType =
+export type KnownAppType =
   | "claude"
   | "codex"
   | "gemini"
@@ -246,9 +246,11 @@ export type AppType =
   | "zcode"
   | "qoder";
 
+export type AppType = KnownAppType | (string & {});
+
 export type AppTypeFilter = "all" | AppType;
 
-export const KNOWN_APP_TYPES: ReadonlyArray<AppType> = [
+export const KNOWN_APP_TYPES: ReadonlyArray<KnownAppType> = [
   "claude",
   "codex",
   "gemini",

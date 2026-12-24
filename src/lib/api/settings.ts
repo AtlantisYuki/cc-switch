@@ -4,6 +4,8 @@ import type {
   WebDavSyncSettings,
   S3SyncSettings,
   RemoteSnapshotInfo,
+  CustomAgentSource,
+  CustomAgentScanPreview,
 } from "@/types";
 import type { AppId } from "./types";
 import type { AutoUpdateStatus, ReadyUpdate } from "@/lib/updater";
@@ -61,6 +63,12 @@ export const settingsApi = {
 
   async save(settings: Settings): Promise<boolean> {
     return await invoke("save_settings", { settings });
+  },
+
+  async testCustomAgentSource(
+    source: CustomAgentSource,
+  ): Promise<CustomAgentScanPreview> {
+    return await invoke("test_custom_agent_source", { source });
   },
 
   /** 是否存在统一 Codex 会话历史的迁移备份（关闭弹窗据此显示"恢复备份"勾选） */

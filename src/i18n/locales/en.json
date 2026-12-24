@@ -1356,6 +1356,53 @@
         "invalidResponse": "Service returned invalid data",
         "unavailable": "Service could not provide data"
       }
+    },
+    "customAgents": {
+      "title": "Custom Agents",
+      "description": "Mount external read-only session and usage log directories. Entries with the same app tag merge under one app filter; usage providers default to {app}-{type} while models are tracked individually.",
+      "add": "Add Custom Agent",
+      "addTitle": "Add Custom Agent",
+      "editTitle": "Edit Custom Agent",
+      "dialogDescription": "Reads local log directories in read-only mode without modifying source files. Same app tags merge automatically; providers split by {app}-{type} by default.",
+      "emptyTitle": "No custom agents configured",
+      "emptyDescription": "Add external AGY, Claude, or Codex log directories with configurable path patterns for session browsing and usage stats.",
+      "patternSummary": "Pattern: {{pattern}}",
+      "indexSummary": "Index: {{file}}",
+      "toggleAria": "Enable {{name}}",
+      "testScan": "Test Scan",
+      "previewMatched": "Matched {{count}} log file(s)",
+      "indexDetected": "Index file detected",
+      "fields": {
+        "appName": "App Tag Name",
+        "parserType": "Parser Type",
+        "providerName": "Provider Name (Optional)",
+        "logDir": "Log Root Directory",
+        "filePattern": "File Match Pattern (Optional)",
+        "indexFile": "Metadata Index File (Optional)"
+      },
+      "placeholders": {
+        "appName": "e.g. my-agent (same tag merges entries)",
+        "logDir": "Enter or select a local log directory",
+        "filePattern": "Leave blank for auto; supports *, **, {sessionId}, comma-separated"
+      },
+      "hints": {
+        "providerName": "Defaults to \"{{fallback}}\" in provider breakdown and request logs.",
+        "indexFile": "If this JSON file exists in the root directory, titles and project paths are enriched from it."
+      },
+      "presets": {
+        "auto": "Auto",
+        "agyDirect": "Without .system_generated",
+        "agyStandard": "Standard brain layout",
+        "claudeFlat": "Flat (*.jsonl)",
+        "claudeStandard": "Standard projects layout",
+        "codexDateDirs": "Date dirs (YYYY/MM/DD)",
+        "codexStandard": "Standard sessions layout"
+      },
+      "errors": {
+        "appNameRequired": "App tag name is required",
+        "builtinCollision": "App tag name cannot collide with a built-in app",
+        "logDirRequired": "Log root directory is required"
+      }
     }
   },
   "apps": {
@@ -1928,7 +1975,9 @@
       "expandContent": "Show full content",
       "collapseContent": "Collapse"
     },
-    "copilotDeleteHint": "Delete this session in GitHub Copilot CLI so its session store stays consistent"
+    "copilotDeleteHint": "Delete this session in GitHub Copilot CLI so its session store stays consistent",
+    "customAgentDeleteHint": "Custom agent sessions are read-only and cannot be deleted in CC Switch",
+    "customAgentResumeHint": "Custom agent sessions are read-only; resume them in their original tool"
   },
   "console": {
     "openLinkFailed": "Failed to open link:",

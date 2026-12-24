@@ -718,7 +718,7 @@ fn project_dir_for(source: &ValidatedSource) -> Option<PathBuf> {
         "agy" => super::providers::agy::scan_sessions(),
         "copilot" => super::providers::copilot::scan_sessions(),
         "qoder" => super::providers::qoder::scan_sessions(),
-        _ => return None,
+        other => super::providers::custom_agent::scan_sessions_for_provider(other),
     };
     let project = sessions
         .into_iter()

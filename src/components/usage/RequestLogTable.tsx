@@ -496,13 +496,11 @@ export function RequestLogTable({
             className="flex items-center gap-1.5"
             title={appDisplayName(log.appType)}
           >
-            {isKnownAppId(log.appType) && (
-              <AppGlyph
-                app={log.appType}
-                size={14}
-                badgeClassName="bg-surface"
-              />
-            )}
+            <AppGlyph
+              app={log.appType}
+              size={14}
+              badgeClassName="bg-surface"
+            />
             <span aria-hidden="true">{appShortName(log.appType)}</span>
             <span className="sr-only">{appDisplayName(log.appType)}</span>
           </span>

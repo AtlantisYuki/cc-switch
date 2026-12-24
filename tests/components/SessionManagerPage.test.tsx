@@ -1052,4 +1052,53 @@ describe("SessionManagerPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "退出选择" }));
     expect(screen.queryByText(/已选/)).not.toBeInTheDocument();
   });
+
+  it("shows configured custom agent tags and keeps custom sessions read-only", async () => {
+    setSettings({
+      customAgentSources: [
+        {
+          id: "src-agy",
+          appName: "my-agent",
+          parserType: "agy",
+          logDir: "/logs/agy",
+          enabled: true,
+        },
+        {
+          id: "src-claude",
+          appName: "my-agent",
+          parserType: "claude",
+          logDir: "/logs/claude",
+          enabled: true,
+        },
+      ],
+    });
+    setSessionFixtures([
+      {
+        providerId: "my-agent",
+        sessionId: "custom-sess-1",
+        title: "Custom Read-Only Session",
+        createdAt: Date.now() - HOUR,
+        lastActiveAt: Date.now(),
+        sourcePath: "/logs/agy/custom-sess-1/logs/transcript_full.jsonl",
+      },
+    ], {});
+
+    renderPage("all");
+    expect(
+      await screen.findByText("Custom Read-Only Session"),
+    ).toBeInTheDocument();
+    await openAppMenu();
+    const menu = await screen.findByRole("menu");
+    const customItem = within(menu).getByRole("menuitemradio", {
+      name: /my-agent/,
+    });
+    await userEvent.click(customItem);
+
+    expect(
+      await screen.findByRole("button", { name: /my-agent/ }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText("Custom Read-Only Session"),
+    ).toBeInTheDocument();
+  });
 });

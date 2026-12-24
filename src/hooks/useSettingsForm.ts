@@ -45,6 +45,7 @@ export function normalizeSettings(
     unifyCodexSessionHistory: data.unifyCodexSessionHistory ?? false,
     codexStackClassicTools: data.codexStackClassicTools ?? true,
     ...sanitizeDirectoryFields(data),
+    customAgentSources: data.customAgentSources ?? [],
     language: normalizeLanguage(data.language ?? readPersistedLanguage()),
   };
 }

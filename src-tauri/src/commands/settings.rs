@@ -845,3 +845,14 @@ pub async fn set_log_config(
     );
     Ok(true)
 }
+
+#[tauri::command]
+pub async fn test_custom_agent_source(
+    source: crate::settings::CustomAgentSource,
+) -> Result<crate::session_manager::providers::custom_agent::CustomAgentScanPreview, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::session_manager::providers::custom_agent::preview_source(&source)
+    })
+    .await
+    .map_err(|e| format!("Custom agent scan preview task failed: {e}"))
+}

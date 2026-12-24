@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 // 其余模型类型从 `session_manager::model` 引用
 pub use model::SessionMessage;
 use providers::{
-    agy, claude, codebuddy, codex, copilot, dsh, gemini, grokbuild, hermes, kimi, mcode, omp,
+    agy, claude, codebuddy, codex, copilot, custom_agent, dsh, gemini, grokbuild, hermes, kimi, mcode, omp,
     openclaw, opencode, pi, qoder, workbuddy, zcode,
 };
 
@@ -147,6 +147,9 @@ pub(crate) fn scan_sessions_with_status() -> SessionScan {
             }
         }
     });
+    let (custom_sessions, custom_complete) = custom_agent::scan_all_custom_sessions();
+    scan.sessions.extend(custom_sessions);
+    scan.complete_providers.extend(custom_complete);
     scan.sessions.sort_by(|a, b| {
         let a_ts = a.last_active_at.or(a.created_at).unwrap_or(0);
         let b_ts = b.last_active_at.or(b.created_at).unwrap_or(0);
@@ -192,7 +195,7 @@ pub fn load_messages(provider_id: &str, source_path: &str) -> Result<Vec<Session
         "dsh" => dsh::load_messages(path),
         "workbuddy" => workbuddy::load_messages(path),
         "qoder" => qoder::load_messages(path),
-        _ => Err(format!("Unsupported provider: {provider_id}")),
+        _ => custom_agent::load_messages(provider_id, path),
     }
 }
 
@@ -281,6 +284,11 @@ fn delete_session_source(
             "Delete this session in ZCode so its history and usage records stay consistent".into(),
         );
     }
+    if custom_agent::is_custom_provider(provider_id) {
+        return Err(
+            "Custom agent sessions are read-only and cannot be deleted here".into(),
+        );
+    }
     if provider_id == "openclaw" && openclaw::is_sqlite_source(source_path) {
         return Err(
             "Delete this session in OpenClaw so its database and archives stay consistent".into(),
@@ -351,7 +359,13 @@ fn provider_roots(provider_id: &str) -> Result<Vec<PathBuf>, String> {
         "omp" => omp::session_roots(),
         "copilot" => copilot::session_roots(),
         "qoder" => qoder::session_roots(),
-        _ => return Err(format!("Unsupported provider: {provider_id}")),
+        _ => {
+            let custom_roots = custom_agent::session_roots_for(provider_id);
+            if custom_roots.is_empty() {
+                return Err(format!("Unsupported provider: {provider_id}"));
+            }
+            custom_roots
+        }
     };
 
     Ok(roots)

@@ -61,8 +61,23 @@ const APP_BADGE_ICON: Partial<Record<AppId, AppGlyphBadge>> = {
   "claude-desktop": "desktop",
 };
 
+export function isKnownAppId(value: string): value is AppId {
+  return Object.prototype.hasOwnProperty.call(APP_DISPLAY_NAME, value);
+}
+
+export function getAppDisplayName(app: string): string {
+  return isKnownAppId(app) ? APP_DISPLAY_NAME[app] : app;
+}
+
+function customAppMonogram(app: string): string {
+  const trimmed = app.trim();
+  if (!trimmed) return "?";
+  const match = trimmed.match(/[A-Za-z0-9一-鿿]/);
+  return (match ? match[0] : trimmed[0]).toUpperCase();
+}
+
 interface AppGlyphProps {
-  app: AppId;
+  app: string;
   /** 图标边长：侧栏 16，页头 20 */
   size?: number;
   /** 角标覆写（如应用页里同属 agy 的 CLI 与 Desktop 行） */
@@ -80,7 +95,8 @@ export function AppGlyph({
   badgeClassName,
   className,
 }: AppGlyphProps) {
-  const resolvedBadge = badge ?? APP_BADGE_ICON[app];
+  const known = isKnownAppId(app);
+  const resolvedBadge = badge ?? (known ? APP_BADGE_ICON[app] : undefined);
   const BadgeIcon = resolvedBadge ? BADGE_ICON[resolvedBadge] : undefined;
   return (
     <span
@@ -93,12 +109,25 @@ export function AppGlyph({
       )}
       style={{ width: size + 2, height: size + 2 }}
     >
-      <ProviderIcon
-        icon={APP_ICON_NAME[app]}
-        name=""
-        size={size}
-        showFallback={false}
-      />
+      {known ? (
+        <ProviderIcon
+          icon={APP_ICON_NAME[app]}
+          name=""
+          size={size}
+          showFallback={false}
+        />
+      ) : (
+        <span
+          className="inline-flex items-center justify-center rounded-[4px] border border-primary/30 bg-primary/10 font-semibold leading-none text-primary"
+          style={{
+            width: size,
+            height: size,
+            fontSize: Math.max(9, Math.round(size * 0.62)),
+          }}
+        >
+          {customAppMonogram(app)}
+        </span>
+      )}
       {BadgeIcon && (
         <span
           className={cn(

@@ -438,6 +438,29 @@ export interface FetchedExchangeRates {
 
 // 应用设置类型（用于设置对话框与 Tauri API）
 // 存储在本地 ~/.cc-switch/settings.json，不随数据库同步
+export type CustomAgentParserType = "agy" | "claude" | "codex";
+
+export interface CustomAgentSource {
+  id: string;
+  appName: string;
+  providerName?: string;
+  parserType: CustomAgentParserType;
+  logDir: string;
+  filePattern?: string;
+  indexFile?: string;
+  enabled: boolean;
+}
+
+export interface CustomAgentScanPreview {
+  exists: boolean;
+  resolvedDir: string;
+  effectivePattern: string;
+  matchedFiles: number;
+  samplePaths: string[];
+  indexFound: boolean;
+  error?: string;
+}
+
 export interface Settings {
   // ===== 设备级 UI 设置 =====
   // 是否在系统托盘（macOS 菜单栏）显示图标
@@ -586,6 +609,8 @@ export interface Settings {
   qoderConfigDir?: string;
   // 覆盖 Qoder CLI（国内版）配置目录（可选）
   qoderCnConfigDir?: string;
+  // 用户在「设置 → 应用配置」中配置的自定义只读会话与用量日志源
+  customAgentSources?: CustomAgentSource[];
 
   // ===== 当前供应商 ID（设备级）=====
   // 当前 Claude 供应商 ID（优先于数据库 is_current）
