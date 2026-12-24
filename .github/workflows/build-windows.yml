@@ -35,8 +35,18 @@ jobs:
           pnpm typecheck
           pnpm test:unit --run tests/types/usage.test.ts tests/components/sessionUtils.test.ts tests/components/usageProviderLabel.test.ts tests/components/SessionManagerPage.test.tsx tests/components/UsageDashboard.test.tsx tests/components/CustomAgentSourcesSection.test.tsx
 
+      - name: Read pinned Rust toolchain
+        id: rust-toolchain
+        shell: bash
+        run: |
+          channel=$(sed -nE 's/^channel *= *"([^"]+)".*/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ steps.rust-toolchain.outputs.channel }}
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
@@ -54,22 +64,40 @@ jobs:
           cargo test --lib session_usage_custom
 
       - name: Build Tauri App (Windows x64, unsigned)
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ""
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
-        run: pnpm tauri build --bundles msi --config '{"bundle":{"createUpdaterArtifacts":false}}'
-
-      - name: Prepare portable binary
         shell: pwsh
         run: |
-          $exe = "src-tauri/target/release/cc-switch.exe"
-          if (-not (Test-Path $exe)) {
-            throw "Expected binary not found at $exe"
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $overrideConfig = Join-Path $PWD "src-tauri/tauri.unsigned.conf.json"
+          [System.IO.File]::WriteAllText(
+            $overrideConfig,
+            '{"bundle":{"createUpdaterArtifacts":false}}',
+            [System.Text.UTF8Encoding]::new($false)
+          )
+          try {
+            pnpm tauri build --ci --no-sign --bundles msi --config src-tauri/tauri.unsigned.conf.json
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Remove-Item -Force -ErrorAction SilentlyContinue $overrideConfig
+          }
+
+      - name: Prepare Windows artifacts (MSI + Portable exe)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exeCandidates = @(
+            "src-tauri/target/release/cc-switch.exe",
+            "src-tauri/target/x86_64-pc-windows-msvc/release/cc-switch.exe"
+          )
+          $exe = $exeCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $exe) {
+            throw "Expected binary not found in target/release"
           }
           New-Item -ItemType Directory -Force -Path artifacts | Out-Null
           Copy-Item $exe "artifacts/cc-switch-portable.exe"
-          Get-ChildItem "src-tauri/target/release/bundle/msi/*.msi" -ErrorAction SilentlyContinue | ForEach-Object {
-            Copy-Item $_.FullName "artifacts/"
+          $msiFiles = Get-ChildItem -Path "src-tauri/target" -Recurse -Filter "*.msi" -ErrorAction SilentlyContinue
+          foreach ($msi in $msiFiles) {
+            Copy-Item $msi.FullName "artifacts/"
           }
           Get-ChildItem artifacts
 
@@ -78,4 +106,5 @@ jobs:
         with:
           name: cc-switch-windows-x64-unsigned
           path: artifacts/*
+          if-no-files-found: error
           retention-days: 14
