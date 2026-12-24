@@ -395,20 +395,20 @@ pub(crate) fn parse_timestamp_millis(timestamp: &str) -> Option<i64> {
 }
 
 /// 一行日志在对话链上的位置，只留估算请求耗时用得到的三样。
-struct ChainNode {
+pub(crate) struct ChainNode {
     parent: Option<uuid::Uuid>,
     timestamp_ms: Option<i64>,
     /// `attachment` 行的时间戳不可靠（有的是回复开始后才补记的），找请求起点时跳过。
     is_attachment: bool,
 }
 
-type ChainNodes = HashMap<uuid::Uuid, ChainNode>;
+pub(crate) type ChainNodes = HashMap<uuid::Uuid, ChainNode>;
 
 /// 新版 Claude Code 每发一次 API 请求就写一行 `api-request`（不在对话链上），
 /// 回复的块用 `requestRef` 指向它。这里按 id 记下发出的时刻。
-type ApiRequests = HashMap<String, i64>;
+pub(crate) type ApiRequests = HashMap<String, i64>;
 
-fn record_api_request(api_requests: &mut ApiRequests, value: &serde_json::Value) {
+pub(crate) fn record_api_request(api_requests: &mut ApiRequests, value: &serde_json::Value) {
     if value.get("type").and_then(|t| t.as_str()) != Some("api-request") {
         return;
     }
@@ -431,7 +431,7 @@ fn parse_line_uuid(value: &serde_json::Value, key: &str) -> Option<uuid::Uuid> {
         .and_then(|s| uuid::Uuid::parse_str(s).ok())
 }
 
-fn record_chain_node(chain: &mut ChainNodes, value: &serde_json::Value) {
+pub(crate) fn record_chain_node(chain: &mut ChainNodes, value: &serde_json::Value) {
     let Some(uuid) = parse_line_uuid(value, "uuid") else {
         return;
     };
@@ -451,13 +451,13 @@ fn record_chain_node(chain: &mut ChainNodes, value: &serde_json::Value) {
 /// 增量读取时往游标前回看的字节数。回复的第一块常常紧跟在游标后面，而它的
 /// 起点行（用户消息、工具结果）在游标前面：工具结果先落盘，回复要等整条
 /// 结束才一次写完。
-const CHAIN_SEED_BYTES: i64 = 256 * 1024;
+pub(crate) const CHAIN_SEED_BYTES: i64 = 256 * 1024;
 /// 只有正常窗口找不到请求起点时，才用更大的窗口重试一次。
-const MAX_CHAIN_SEED_BYTES: i64 = 1024 * 1024;
+pub(crate) const MAX_CHAIN_SEED_BYTES: i64 = 1024 * 1024;
 
 /// 读取游标前窗口里的完整记录。返回后文件位置停在 `offset`。
 /// 回看读不出来不算错，只是少估几条耗时。
-fn read_chain_seed(
+pub(crate) fn read_chain_seed(
     file: &mut fs::File,
     offset: i64,
     max_bytes: i64,
@@ -492,7 +492,7 @@ fn read_chain_seed(
 }
 
 /// assistant 行的 `message.id`；别的行返回 None。
-fn assistant_message_id(value: &serde_json::Value) -> Option<&str> {
+pub(crate) fn assistant_message_id(value: &serde_json::Value) -> Option<&str> {
     if value.get("type").and_then(|t| t.as_str()) != Some("assistant") {
         return None;
     }
@@ -500,25 +500,25 @@ fn assistant_message_id(value: &serde_json::Value) -> Option<&str> {
 }
 
 /// 一条回复（同一个 message.id 的所有内容块）的计时线索。
-struct MessageTiming {
+pub(crate) struct MessageTiming {
     /// 文件里最先出现的那一块的父行，请求起点沿它往上找。
-    first_parent: Option<uuid::Uuid>,
+    pub(crate) first_parent: Option<uuid::Uuid>,
     /// 最先出现的那一块的 `requestRef`：产出这条回复的那次 API 请求（`api-request` 行的 id）。
     /// 旧版日志没有。
-    request_ref: Option<String>,
+    pub(crate) request_ref: Option<String>,
     /// 最先出现的那一块是不是这条回复的第一块。不是的话（前面的块在回看窗口
     /// 之外）起点会取晚、速度偏高，宁可不估。旧版日志没有 `apiBlockIndex`，按是处理。
-    starts_at_first_block: bool,
+    pub(crate) starts_at_first_block: bool,
     /// 回复开始输出的时刻，即首字：第一块是思考块时，用它写完的时刻减去 Claude Code
     /// 记的 `thinkingDurationMs`（从这一块的 content_block_start 计到 content_block_stop）。
     /// 第一块是文字或工具调用时，块的时间戳只是它写完的时刻，推不出首字，为 None。
-    first_output_ms: Option<i64>,
+    pub(crate) first_output_ms: Option<i64>,
     /// 各块时间戳（块写完的时刻）里最晚的一个，即回复结束。
-    end_ms: Option<i64>,
+    pub(crate) end_ms: Option<i64>,
 }
 
 /// 把一个内容块记进它所属回复的计时：最先出现的块定起点，各块里最晚的定结束。
-fn record_block_timing(
+pub(crate) fn record_block_timing(
     timings: &mut HashMap<String, MessageTiming>,
     value: &serde_json::Value,
     msg_id: &str,
@@ -577,7 +577,7 @@ const MAX_CHAIN_HOPS: usize = 32;
 /// 原样重发时，链上起点还停在第一次之前，挂住的时间（常见十几分钟）会全算进
 /// 这条回复的耗时和首字，估算速度被拉低一截。所以回复指向的那行 `api-request`
 /// 对得上、又比链上起点晚时，改从它发出的时刻算。
-fn resolve_request_start_ms<'a>(
+pub(crate) fn resolve_request_start_ms<'a>(
     find_node: impl FnMut(&uuid::Uuid) -> Option<&'a ChainNode>,
     api_requests: &ApiRequests,
     timing: &MessageTiming,

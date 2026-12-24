@@ -1375,19 +1375,20 @@
       "fields": {
         "appName": "App Tag Name",
         "parserType": "Parser Type",
-        "providerName": "Provider Name (Optional)",
+        "providerName": "プロバイダー名",
         "logDir": "Log Root Directory",
-        "filePattern": "File Match Pattern (Optional)",
-        "indexFile": "Metadata Index File (Optional)"
+        "filePattern": "ファイル一致パターン",
+        "indexFile": "メタデータ索引ファイル"
       },
       "placeholders": {
-        "appName": "e.g. my-agent (same tag merges entries)",
+        "appName": "例: my-agent",
         "logDir": "Enter or select a local log directory",
         "filePattern": "Leave blank for auto; supports *, **, {sessionId}, comma-separated"
       },
       "hints": {
-        "providerName": "Defaults to \"{{fallback}}\" in provider breakdown and request logs.",
-        "indexFile": "If this JSON file exists in the root directory, titles and project paths are enriched from it."
+        "providerName": "空欄時は「{{fallback}}」で分離集計",
+        "indexFile": "If this JSON file exists in the root directory, titles and project paths are enriched from it.",
+        "appName": "同名タグは同じアプリに統合されます"
       },
       "presets": {
         "auto": "Auto",
@@ -1402,7 +1403,9 @@
         "appNameRequired": "App tag name is required",
         "builtinCollision": "App tag name cannot collide with a built-in app",
         "logDirRequired": "Log root directory is required"
-      }
+      },
+      "optional": "任意",
+      "advancedGroup": "パス一致とメタデータ索引"
     }
   },
   "apps": {

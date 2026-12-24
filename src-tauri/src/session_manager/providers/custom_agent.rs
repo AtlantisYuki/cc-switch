@@ -534,7 +534,10 @@ fn file_mtime_millis(path: &Path) -> Option<i64> {
 }
 
 fn parse_row_timestamp_millis(row: &Value) -> Option<i64> {
-    let raw = row.get("timestamp")?;
+    let raw = row
+        .get("created_at")
+        .or_else(|| row.get("timestamp"))
+        .or_else(|| row.get("createdAt"))?;
     if let Some(s) = raw.as_str() {
         return chrono::DateTime::parse_from_rfc3339(s)
             .ok()
@@ -782,7 +785,7 @@ mod tests {
         fs::create_dir_all(&agy_session_dir).unwrap();
         fs::write(
             agy_session_dir.join("transcript_full.jsonl"),
-            "{\"type\":\"USER_INPUT\",\"timestamp\":\"2026-12-24T01:00:00Z\",\"content\":\"hello agy\"}\n",
+            "{\"type\":\"USER_INPUT\",\"created_at\":\"2026-12-21T06:35:59Z\",\"content\":\"hello agy\"}\n",
         )
         .unwrap();
         fs::write(
@@ -820,6 +823,14 @@ mod tests {
         assert_eq!(agy_sessions[0].provider_id, "my-agent");
         assert_eq!(agy_sessions[0].title.as_deref(), Some("Custom Title"));
         assert_eq!(agy_sessions[0].project_dir.as_deref(), Some("/work/app"));
+        assert_eq!(
+            agy_sessions[0].created_at,
+            Some(
+                chrono::DateTime::parse_from_rfc3339("2026-12-21T06:35:59Z")
+                    .unwrap()
+                    .timestamp_millis()
+            )
+        );
 
         // 2. Claude flat layout (no projects/<project>/ layer)
         let claude_root = dir.path().join("claude_flat");

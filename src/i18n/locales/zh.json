@@ -1375,19 +1375,20 @@
       "fields": {
         "appName": "应用标签名",
         "parserType": "解析类型",
-        "providerName": "供应商名称（可选）",
+        "providerName": "供应商名称",
         "logDir": "日志根目录",
-        "filePattern": "文件匹配模式（可选）",
-        "indexFile": "元数据索引文件（可选）"
+        "filePattern": "文件匹配模式",
+        "indexFile": "元数据索引文件"
       },
       "placeholders": {
-        "appName": "例如：my-agent（同名配置会合在同一标签）",
+        "appName": "例如：my-agent",
         "logDir": "输入或选择本地日志目录路径",
         "filePattern": "留空自动兼容；支持 *、**、{sessionId}，多条用逗号分隔"
       },
       "hints": {
-        "providerName": "留空时自动使用「{{fallback}}」，在用量统计供应商列表与请求明细中单独显示。",
-        "indexFile": "根目录下若存在该 JSON 文件，会自动补充会话标题与项目目录；不存在则忽略。"
+        "providerName": "留空默认按「{{fallback}}」分开统计",
+        "indexFile": "根目录下若存在该 JSON 文件，会自动补充会话标题与项目目录；不存在则忽略。",
+        "appName": "同名配置会自动合并在同一应用标签下"
       },
       "presets": {
         "auto": "自动兼容",
@@ -1402,7 +1403,9 @@
         "appNameRequired": "请填写应用标签名",
         "builtinCollision": "应用标签名不能与内置应用重名",
         "logDirRequired": "请填写或选择日志根目录"
-      }
+      },
+      "optional": "可选",
+      "advancedGroup": "路径匹配与元数据索引"
     }
   },
   "apps": {

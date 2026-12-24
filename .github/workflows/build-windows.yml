@@ -1,4 +1,4 @@
-name: Build Windows (Unsigned)
+name: Build Windows (x64)
 
 on:
   push:
@@ -63,7 +63,7 @@ jobs:
           cargo test --lib custom_agent
           cargo test --lib session_usage_custom
 
-      - name: Build Tauri App (Windows x64, unsigned)
+      - name: Build Tauri App (Windows x64)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -104,7 +104,7 @@ jobs:
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: cc-switch-windows-x64-unsigned
+          name: cc-switch-windows-x64-xz
           path: artifacts/*
           if-no-files-found: error
           retention-days: 14

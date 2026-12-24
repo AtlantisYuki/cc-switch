@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   FolderOpen,
   Layers,
@@ -10,7 +12,7 @@ import {
   Plus,
   SearchCheck,
   Trash2,
-  AlertCircle,
+  X,
 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { settingsApi, usageApi } from "@/lib/api";
@@ -26,12 +28,14 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   SettingsBlock,
   SettingsCard,
@@ -468,133 +472,167 @@ export function CustomAgentSourcesSection({
       </SettingsBlock>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>
-              {editingId
-                ? t("settings.customAgents.editTitle", {
-                    defaultValue: "编辑自定义 Agent",
-                  })
-                : t("settings.customAgents.addTitle", {
-                    defaultValue: "新增自定义 Agent",
-                  })}
-            </DialogTitle>
-            <DialogDescription>
-              {t("settings.customAgents.dialogDescription", {
-                defaultValue:
-                  "只读扫描本地日志目录，不修改任何源文件。同名应用标签会自动合并，供应商默认按「应用名-类型」分开统计。",
-              })}
-            </DialogDescription>
+        <DialogContent className="max-w-xl">
+          <DialogHeader className="border-b border-border pb-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-action-soft text-action-text">
+                  <Layers className="h-4 w-4" />
+                </div>
+                <div className="space-y-1">
+                  <DialogTitle>
+                    {editingId
+                      ? t("settings.customAgents.editTitle", {
+                          defaultValue: "编辑自定义 Agent",
+                        })
+                      : t("settings.customAgents.addTitle", {
+                          defaultValue: "新增自定义 Agent",
+                        })}
+                  </DialogTitle>
+                  <DialogDescription className="text-caption leading-relaxed text-fg-2">
+                    {t("settings.customAgents.dialogDescription", {
+                      defaultValue:
+                        "只读扫描本地日志目录，不修改源文件。同名标签自动合并，供应商默认按「应用名-类型」分开统计。",
+                    })}
+                  </DialogDescription>
+                </div>
+              </div>
+              <DialogClose asChild>
+                <button
+                  type="button"
+                  aria-label={t("common.close", { defaultValue: "关闭" })}
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-fg-3 transition-colors hover:bg-subtle hover:text-fg-1"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </DialogClose>
+            </div>
           </DialogHeader>
 
-          <div className="space-y-4 py-1">
-            {/* 应用标签名 */}
-            <div className="space-y-1.5">
-              <label
-                htmlFor="custom-agent-app-name"
-                className="text-body font-medium text-fg-1"
-              >
-                {t("settings.customAgents.fields.appName", {
-                  defaultValue: "应用标签名",
-                })}
-              </label>
-              <Input
-                id="custom-agent-app-name"
-                value={draft.appName}
-                placeholder={t("settings.customAgents.placeholders.appName", {
-                  defaultValue: "例如：my-agent（同名配置会合在同一标签）",
-                })}
-                onChange={(e) => {
-                  setDraft((prev) => ({ ...prev, appName: e.target.value }));
-                  setPreview(null);
-                }}
-              />
+          <div className="min-h-0 flex-auto space-y-5 overflow-y-auto px-6 py-5">
+            {/* 应用标签名 + 供应商名称（双列） */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="custom-agent-app-name"
+                  className="block text-body font-medium text-fg-1"
+                >
+                  {t("settings.customAgents.fields.appName", {
+                    defaultValue: "应用标签名",
+                  })}
+                </label>
+                <Input
+                  id="custom-agent-app-name"
+                  value={draft.appName}
+                  aria-invalid={
+                    Boolean(draft.appName.trim()) &&
+                    BUILTIN_PROVIDER_IDS.has(draft.appName.trim().toLowerCase())
+                  }
+                  placeholder={t("settings.customAgents.placeholders.appName", {
+                    defaultValue: "例如：my-agent",
+                  })}
+                  onChange={(e) => {
+                    setDraft((prev) => ({ ...prev, appName: e.target.value }));
+                    setPreview(null);
+                  }}
+                />
+                {Boolean(draft.appName.trim()) &&
+                BUILTIN_PROVIDER_IDS.has(draft.appName.trim().toLowerCase()) ? (
+                  <p className="text-caption text-danger-text">
+                    {t("settings.customAgents.errors.builtinCollision", {
+                      defaultValue: "应用标签名不能与内置应用重名",
+                    })}
+                  </p>
+                ) : (
+                  <p className="text-caption text-fg-3">
+                    {t("settings.customAgents.hints.appName", {
+                      defaultValue: "同名配置会合并显示在同一应用标签下",
+                    })}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="custom-agent-provider-name"
+                    className="block text-body font-medium text-fg-1"
+                  >
+                    {t("settings.customAgents.fields.providerName", {
+                      defaultValue: "供应商名称",
+                    })}
+                  </label>
+                  <span className="text-caption text-fg-3">
+                    {t("settings.customAgents.optional", { defaultValue: "可选" })}
+                  </span>
+                </div>
+                <Input
+                  id="custom-agent-provider-name"
+                  value={draft.providerName ?? ""}
+                  placeholder={autoProviderPlaceholder}
+                  onChange={(e) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      providerName: e.target.value,
+                    }))
+                  }
+                />
+                <p className="text-caption text-fg-3">
+                  {t("settings.customAgents.hints.providerName", {
+                    defaultValue: "留空自动使用「{{fallback}}」分开统计",
+                    fallback: autoProviderPlaceholder,
+                  })}
+                </p>
+              </div>
             </div>
 
-            {/* 解析类型 */}
+            {/* 解析类型（原生 v7 分段控件） */}
             <div className="space-y-1.5">
               <div className="text-body font-medium text-fg-1">
                 {t("settings.customAgents.fields.parserType", {
                   defaultValue: "解析类型",
                 })}
               </div>
-              <div className="grid grid-cols-3 gap-2">
-                {PARSER_OPTIONS.map((opt) => {
-                  const active = draft.parserType === opt.value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      aria-pressed={active}
-                      className={cn(
-                        "rounded-md border px-3 py-2 text-body font-medium transition-colors",
-                        active
-                          ? "border-primary bg-primary/10 text-primary"
-                          : "border-border bg-surface text-fg-2 hover:text-fg-1",
-                      )}
-                      onClick={() => {
-                        setDraft((prev) => ({
-                          ...prev,
-                          parserType: opt.value,
-                        }));
-                        setPreview(null);
-                      }}
-                    >
-                      {opt.label}
-                    </button>
-                  );
+              <SegmentedControl
+                aria-label={t("settings.customAgents.fields.parserType", {
+                  defaultValue: "解析类型",
                 })}
-              </div>
-            </div>
-
-            {/* 供应商显示名（可选） */}
-            <div className="space-y-1.5">
-              <label
-                htmlFor="custom-agent-provider-name"
-                className="text-body font-medium text-fg-1"
-              >
-                {t("settings.customAgents.fields.providerName", {
-                  defaultValue: "供应商名称（可选）",
-                })}
-              </label>
-              <Input
-                id="custom-agent-provider-name"
-                value={draft.providerName ?? ""}
-                placeholder={autoProviderPlaceholder}
-                onChange={(e) =>
+                size="md"
+                className="flex w-full"
+                value={draft.parserType}
+                onValueChange={(nextType) => {
                   setDraft((prev) => ({
                     ...prev,
-                    providerName: e.target.value,
-                  }))
-                }
+                    parserType: nextType,
+                  }));
+                  setPreview(null);
+                }}
+                items={PARSER_OPTIONS.map((opt) => ({
+                  value: opt.value,
+                  label: opt.label,
+                  className: "flex-1",
+                }))}
               />
-              <p className="text-caption text-fg-3">
-                {t("settings.customAgents.hints.providerName", {
-                  defaultValue:
-                    "留空时自动使用「{{fallback}}」，在用量统计供应商列表与请求明细中单独显示。",
-                  fallback: autoProviderPlaceholder,
-                })}
-              </p>
             </div>
 
             {/* 日志根目录 */}
             <div className="space-y-1.5">
               <label
                 htmlFor="custom-agent-log-dir"
-                className="text-body font-medium text-fg-1"
+                className="block text-body font-medium text-fg-1"
               >
                 {t("settings.customAgents.fields.logDir", {
                   defaultValue: "日志根目录",
                 })}
               </label>
-              <div className="flex gap-2">
+              <div className="flex items-center gap-2">
                 <Input
                   id="custom-agent-log-dir"
                   value={draft.logDir}
                   placeholder={t("settings.customAgents.placeholders.logDir", {
                     defaultValue: "输入或选择本地日志目录路径",
                   })}
-                  className="font-mono text-xs"
+                  className="min-w-0 flex-1 font-mono text-xs"
                   onChange={(e) => {
                     setDraft((prev) => ({ ...prev, logDir: e.target.value }));
                     setPreview(null);
@@ -604,6 +642,7 @@ export function CustomAgentSourcesSection({
                   type="button"
                   variant="neutral"
                   size="regular"
+                  className="shrink-0"
                   onClick={() => void handleBrowseDir()}
                 >
                   <FolderOpen className="h-4 w-4" />
@@ -612,107 +651,133 @@ export function CustomAgentSourcesSection({
               </div>
             </div>
 
-            {/* 文件匹配规则（可配置 + 预设） */}
-            <div className="space-y-1.5">
-              <label
-                htmlFor="custom-agent-file-pattern"
-                className="text-body font-medium text-fg-1"
-              >
-                {t("settings.customAgents.fields.filePattern", {
-                  defaultValue: "文件匹配模式（可选）",
-                })}
-              </label>
-              <Input
-                id="custom-agent-file-pattern"
-                value={draft.filePattern ?? ""}
-                placeholder={t(
-                  "settings.customAgents.placeholders.filePattern",
-                  {
-                    defaultValue:
-                      "留空自动兼容；支持 *、**、{sessionId}，多条用逗号分隔",
-                  },
-                )}
-                className="font-mono text-xs"
-                onChange={(e) => {
-                  setDraft((prev) => ({
-                    ...prev,
-                    filePattern: e.target.value,
-                  }));
-                  setPreview(null);
-                }}
-              />
-              <div className="flex flex-wrap gap-1.5 pt-0.5">
-                {PATTERN_PRESETS[draft.parserType].map((preset) => (
-                  <button
-                    key={preset.key}
-                    type="button"
-                    className={cn(
-                      "rounded border px-2 py-0.5 text-[11px] transition-colors",
-                      (draft.filePattern ?? "").trim() === preset.pattern
-                        ? "border-primary bg-primary/10 text-primary"
-                        : "border-border bg-subtle text-fg-2 hover:text-fg-1",
-                    )}
-                    onClick={() => {
-                      setDraft((prev) => ({
-                        ...prev,
-                        filePattern: preset.pattern,
-                      }));
-                      setPreview(null);
-                    }}
-                  >
-                    {t(preset.labelKey, { defaultValue: preset.fallbackLabel })}
-                  </button>
-                ))}
+            {/* 高级路径匹配与元数据索引卡片 */}
+            <div className="space-y-3.5 rounded-panel border border-border bg-subtle p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-caption font-semibold text-fg-2">
+                  {t("settings.customAgents.advancedGroup", {
+                    defaultValue: "路径匹配与元数据索引",
+                  })}
+                </span>
+                <span className="text-caption text-fg-3">
+                  {t("settings.customAgents.optional", { defaultValue: "可选" })}
+                </span>
               </div>
-            </div>
 
-            {/* 可选索引文件 */}
-            <div className="space-y-1.5">
-              <label
-                htmlFor="custom-agent-index-file"
-                className="text-body font-medium text-fg-1"
-              >
-                {t("settings.customAgents.fields.indexFile", {
-                  defaultValue: "元数据索引文件（可选）",
-                })}
-              </label>
-              <Input
-                id="custom-agent-index-file"
-                value={draft.indexFile ?? ""}
-                placeholder="sessions.json"
-                className="font-mono text-xs"
-                onChange={(e) => {
-                  setDraft((prev) => ({ ...prev, indexFile: e.target.value }));
-                  setPreview(null);
-                }}
-              />
-              <p className="text-caption text-fg-3">
-                {t("settings.customAgents.hints.indexFile", {
-                  defaultValue:
-                    "根目录下若存在该 JSON 文件，会自动补充会话标题与项目目录；不存在则忽略。",
-                })}
-              </p>
+              {/* 文件匹配规则 */}
+              <div className="space-y-2">
+                <label
+                  htmlFor="custom-agent-file-pattern"
+                  className="block text-body font-medium text-fg-1"
+                >
+                  {t("settings.customAgents.fields.filePattern", {
+                    defaultValue: "文件匹配模式",
+                  })}
+                </label>
+                <Input
+                  id="custom-agent-file-pattern"
+                  value={draft.filePattern ?? ""}
+                  placeholder={t(
+                    "settings.customAgents.placeholders.filePattern",
+                    {
+                      defaultValue:
+                        "留空自动兼容；支持 *、**、{sessionId}，多条用逗号分隔",
+                    },
+                  )}
+                  className="bg-surface font-mono text-xs"
+                  onChange={(e) => {
+                    setDraft((prev) => ({
+                      ...prev,
+                      filePattern: e.target.value,
+                    }));
+                    setPreview(null);
+                  }}
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {PATTERN_PRESETS[draft.parserType].map((preset) => {
+                    const active =
+                      (draft.filePattern ?? "").trim() === preset.pattern;
+                    return (
+                      <button
+                        key={preset.key}
+                        type="button"
+                        aria-pressed={active}
+                        className={cn(
+                          "rounded-full border px-2.5 py-1 text-caption transition-colors",
+                          active
+                            ? "border-action bg-action-soft font-medium text-action-text"
+                            : "border-border-strong bg-surface text-fg-2 hover:text-fg-1",
+                        )}
+                        onClick={() => {
+                          setDraft((prev) => ({
+                            ...prev,
+                            filePattern: preset.pattern,
+                          }));
+                          setPreview(null);
+                        }}
+                      >
+                        {t(preset.labelKey, {
+                          defaultValue: preset.fallbackLabel,
+                        })}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 元数据索引文件 */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="custom-agent-index-file"
+                  className="block text-body font-medium text-fg-1"
+                >
+                  {t("settings.customAgents.fields.indexFile", {
+                    defaultValue: "元数据索引文件",
+                  })}
+                </label>
+                <Input
+                  id="custom-agent-index-file"
+                  value={draft.indexFile ?? ""}
+                  placeholder="sessions.json"
+                  className="bg-surface font-mono text-xs"
+                  onChange={(e) => {
+                    setDraft((prev) => ({
+                      ...prev,
+                      indexFile: e.target.value,
+                    }));
+                    setPreview(null);
+                  }}
+                />
+                <p className="text-caption text-fg-3">
+                  {t("settings.customAgents.hints.indexFile", {
+                    defaultValue:
+                      "根目录下若存在该 JSON 文件，会自动补充会话标题与项目目录；不存在则忽略。",
+                  })}
+                </p>
+              </div>
             </div>
 
             {/* 测试扫描结果 */}
             {preview && (
               <div
                 className={cn(
-                  "rounded-md border p-3 text-caption",
+                  "rounded-control border p-3.5 text-caption",
                   preview.error
-                    ? "border-destructive/40 bg-destructive/5 text-destructive"
+                    ? "border-danger bg-danger-soft text-danger-text"
                     : preview.matchedFiles > 0
-                      ? "border-emerald-500/40 bg-emerald-500/5 text-fg-1"
-                      : "border-amber-500/40 bg-amber-500/5 text-fg-1",
+                      ? "border-success bg-success-soft text-success-text"
+                      : "border-warning bg-warning-soft text-warning-text",
                 )}
               >
-                <div className="flex items-center gap-1.5 font-medium">
+                <div className="flex items-center gap-2 font-medium">
                   {preview.error ? (
                     <AlertCircle className="h-4 w-4 shrink-0" />
+                  ) : preview.matchedFiles > 0 ? (
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
                   ) : (
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
                   )}
-                  <span>
+                  <span className="min-w-0 flex-1">
                     {preview.error
                       ? preview.error
                       : t("settings.customAgents.previewMatched", {
@@ -721,7 +786,10 @@ export function CustomAgentSourcesSection({
                         })}
                   </span>
                   {preview.indexFound && (
-                    <Badge variant="secondary" className="ms-auto text-[10px]">
+                    <Badge
+                      variant="secondary"
+                      className="shrink-0 bg-surface text-[11px] text-fg-1"
+                    >
                       {t("settings.customAgents.indexDetected", {
                         defaultValue: "已检测到索引文件",
                       })}
@@ -729,7 +797,7 @@ export function CustomAgentSourcesSection({
                   )}
                 </div>
                 {preview.samplePaths.length > 0 && (
-                  <ul className="mt-1.5 space-y-0.5 font-mono text-[11px] text-fg-2">
+                  <ul className="mt-2 space-y-1 rounded-control bg-surface px-2.5 py-2 font-mono text-[11px] text-fg-2">
                     {preview.samplePaths.slice(0, 5).map((sample) => (
                       <li key={sample} className="truncate">
                         {sample}
@@ -741,7 +809,7 @@ export function CustomAgentSourcesSection({
             )}
           </div>
 
-          <DialogFooter className="gap-2 sm:justify-between">
+          <DialogFooter className="justify-between gap-3 border-t border-border px-6 py-4">
             <Button
               type="button"
               variant="neutral"
@@ -757,7 +825,7 @@ export function CustomAgentSourcesSection({
                 defaultValue: "测试扫描",
               })}
             </Button>
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2">
               <Button
                 type="button"
                 variant="neutral"
