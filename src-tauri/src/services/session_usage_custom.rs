@@ -215,6 +215,7 @@ fn calculate_fresh_costs(
         cost.cache_creation_cost,
         cost.total_cost,
     ]
+    .map(|v| v.to_string())
 }
 
 fn is_deduped_or_existing(
@@ -297,8 +298,13 @@ fn sync_agy_file(
     let mut skipped = 0u32;
 
     for (row_idx, row) in rows.iter().enumerate() {
-        if let Some(changed) = model_from_settings_change(row) {
-            active_model = Some(changed.to_string());
+        if row["type"] == "USER_INPUT" {
+            if let Some(changed) = row["content"]
+                .as_str()
+                .and_then(model_from_settings_change)
+            {
+                active_model = Some(changed);
+            }
         }
         if row["type"] != "PLANNER_RESPONSE" || row["status"] != "DONE" {
             continue;
